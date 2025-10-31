@@ -6,6 +6,7 @@ services:
       - "8080:80"
     volumes:
       - ./nginx.conf.template:/etc/nginx/nginx.conf.template:ro
+      - shared_logs:/shared
     depends_on:
       - app_blue
       - app_green
@@ -14,6 +15,22 @@ services:
              nginx -g 'daemon off;'"
     environment:
       - PORT=${PORT:-3000}
+
+  alert_watcher:
+    image: python:3.11-slim
+    volumes:
+      - ./watcher.py:/app/watcher.py:ro
+      - ./requirements.txt:/app/requirements.txt:ro
+      - shared_logs:/shared
+    working_dir: /app
+    command: sh -c "pip install -r requirements.txt > /dev/null 2>&1 && python watcher.py"
+    environment:
+      - SLACK_WEBHOOK_URL=${SLACK_WEBHOOK_URL}
+      - ERROR_RATE_THRESHOLD=${ERROR_RATE_THRESHOLD:-2}
+      - WINDOW_SIZE=${WINDOW_SIZE:-200}
+      - ALERT_COOLDOWN_SEC=${ALERT_COOLDOWN_SEC:-300}
+    depends_on:
+      - nginx
 
   app_blue:
     image: ${BLUE_IMAGE}
@@ -32,3 +49,6 @@ services:
       - APP_POOL=green
       - RELEASE_ID=${RELEASE_ID_GREEN}
       - PORT=${PORT:-3000}
+
+volumes:
+  shared_logs:
